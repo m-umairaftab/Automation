@@ -3,7 +3,7 @@ const { axios } = require("./axios");
 const { generateUrlParams } = require("./generateUrlParams");
 const { handleInputAmount } = require("./handleInputAmount");
 
-const POLYGON_RPC_URL = "https://polygon-rpc.com";
+const POLYGON_RPC_URL = "https://polygon.llamarpc.com";
 
 const senderPrivateKey = "";
 
@@ -23,32 +23,42 @@ const approveToken = async (tokenAddress, spender, amount) => {
     "function approve(address spender, uint256 amount) public returns (bool)",
     "function decimals() public view returns (uint8)",
     "function symbol() public view returns (string)",
+    "function allowance(address owner, address spender) public view returns (uint256)",
   ];
+
   const tokenContract = new ethers.Contract(tokenAddress, erc20Abi, wallet);
 
   try {
-    // Check if tokenContract is valid
-    if (!tokenContract || typeof tokenContract.decimals !== "function") {
-      throw new Error(`Invalid token contract at address: ${tokenAddress}`);
-    }
-
-    // Fetch the token's decimals
+    // Check the token's decimals and symbol
     const decimals = await tokenContract.decimals();
     const decimalsAsNumber = Number(decimals);
-
     const originalAmount = ethers.formatUnits(amount, decimalsAsNumber);
-
-    // Fetch the token symbol
     const symbol = await tokenContract.symbol();
 
-    console.log(
-      `Approving ${originalAmount} ${symbol} for spender: ${spender}`
-    );
-    const approveTx = await tokenContract.approve(spender, amount);
-    console.log("Approval transaction sent:", approveTx.hash);
+    // Check the current allowance
+    const allowance = await tokenContract.allowance(wallet.address, spender);
+    const allowanceAsNumber = ethers.formatUnits(allowance, decimalsAsNumber);
 
-    const receipt = await approveTx.wait();
-    console.log("Approval confirmed:", receipt);
+    console.log("====================================");
+    console.log("allowance:", allowanceAsNumber);
+    console.log("amount:", originalAmount);
+    console.log("====================================");
+    console.log(`Current allowance for ${symbol}:`, allowanceAsNumber);
+
+    // Only approve if the current allowance is less than the amount required
+    if (allowanceAsNumber < originalAmount) {
+      console.log(
+        `Approving ${originalAmount} ${symbol} for spender: ${spender}`
+      );
+
+      const approveTx = await tokenContract.approve(spender, amount);
+      console.log("Approval transaction sent:", approveTx.hash);
+
+      const receipt = await approveTx.wait();
+      console.log("Approval confirmed:", receipt);
+    } else {
+      console.log(`Sufficient allowance for ${symbol}, no need to approve.`);
+    }
   } catch (error) {
     console.error("Approval failed:", error);
     throw error;
@@ -126,7 +136,7 @@ const executeTransactions = async (numberOfTx) => {
     toChain: 137,
     fromToken: "0xc2132d05d31c914a87c6611c10748aeb04b58e8f",
     toToken: "0x0000000000000000000000000000000000000000",
-    fromAmount: handleInputAmount(0.1, 6),
+    fromAmount: handleInputAmount(0.01, 6),
     slippage: 0.005,
     order: "Economical",
     isForRefuel: false,
@@ -184,4 +194,4 @@ const executeTransactions = async (numberOfTx) => {
 };
 
 // Execute Transaction...
-executeTransactions(5);
+executeTransactions(1);
